@@ -1,18 +1,20 @@
 import FormalConjectures.ErdosProblems.«477»
 
-/-! If `a ∈ A`, the representation of `a - 4` is `c + m ^ 2` with `c ∈ A`. Then `a - c = m ^ 2 + 4`
-is a difference of two squares, so some integer has two representations. -/
+/-! Two elements of the complement with the same residue modulo four yield two
+representations using squares. The complement is therefore finite, so adding
+nonnegative squares cannot cover all the negative integers. -/
+
+open Set
 
 theorem OMA.solution : type_of% @Erdos477.erdos_477.variants.S_sq := by
   intro A
   by_contra! h
-  have key (x y k l : ℤ) (hx : x ∈ A) (hy : y ∈ A) (e : x + k ^ 2 = y + l ^ 2) : x = y :=
-    congrArg Prod.fst ((h (x + k ^ 2)).unique (y₁ := (x, k ^ 2)) (y₂ := (y, l ^ 2))
-      ⟨⟨hx, k, by simp⟩, rfl⟩ ⟨⟨hy, l, by simp⟩, e⟩)
-  obtain ⟨⟨a, _⟩, ⟨⟨ha, -⟩, -⟩, -⟩ := h 0
-  obtain ⟨⟨c, _⟩, ⟨⟨hc, m, rfl⟩, hm⟩, -⟩ := h (a - 4)
-  simp at hm
-  obtain ⟨t, rfl | rfl⟩ := m.even_or_odd'
-  · nlinarith [key c a (t ^ 2 + 2) (t ^ 2) hc ha (by linear_combination -hm)]
-  · nlinarith [key c a (2 * t ^ 2 + 2 * t + 3) (2 * t ^ 2 + 2 * t + 2) hc ha
-      (by linear_combination -hm)]
+  obtain ⟨m, hm⟩ := (Finite.of_finite_image (toFinite _) (s := A)
+    (f := fun a : ℤ => (a : ZMod 4)) (by
+      intro a ha b hb e
+      obtain ⟨k, hk⟩ := (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).1 e
+      exact congrArg Prod.fst ((h _).unique (y₁ := (a, (k + 1)^2)) (y₂ := (b, (k - 1)^2))
+        ⟨⟨ha, k + 1, by simp⟩, rfl⟩ ⟨⟨hb, k - 1, by simp⟩, by norm_num at hk; nlinarith⟩))).bddBelow
+  obtain ⟨⟨a, _⟩, ⟨⟨ha, n, rfl⟩, e⟩, -⟩ := h (m - 1)
+  simp at e
+  nlinarith [hm ha]
