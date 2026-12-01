@@ -1129,16 +1129,16 @@ namespace Quartic
 
 open Polynomial
 
-private theorem splits_cancel_constant {f : ℚ[X]} {c : ℚ} (hc : c ≠ 0)
+theorem splits_cancel_constant {f : ℚ[X]} {c : ℚ} (hc : c ≠ 0)
     (h : (C c * f).Splits) : f.Splits := by
   have h' := h.C_mul c⁻¹
   rwa [← mul_assoc, ← C_mul, inv_mul_cancel₀ hc, C_1, one_mul] at h'
 
-private theorem factor_at_progression_roots (p : ℚ[X]) (r s : ℚ)
+theorem factor_at_three_roots (p : ℚ[X]) (r b c : ℚ)
     (hdeg : p.natDegree = 4) (hp : p.Splits)
-    (hr : p.IsRoot r) (hr₁ : p.IsRoot (r + s)) (hr₂ : p.IsRoot (r + 2 * s))
-    (hs : s ≠ 0) :
-    ∃ t : ℚ, p = C p.leadingCoeff * fourRoots r (r + s) (r + 2 * s) t := by
+    (hr : p.IsRoot r) (hb : p.IsRoot b) (hc : p.IsRoot c)
+    (hbr : b ≠ r) (hcr : c ≠ r) (hcb : c ≠ b) :
+    ∃ t : ℚ, p = C p.leadingCoeff * fourRoots r b c t := by
   have hp₀ : p ≠ 0 := by
     intro h
     simp [h] at hdeg
@@ -1148,11 +1148,11 @@ private theorem factor_at_progression_roots (p : ℚ[X]) (r s : ℚ)
     rw [hm] at h
     exact (Multiset.mem_cons.mp h).resolve_left hne
   obtain ⟨n, hn⟩ := Multiset.exists_cons_of_mem
-    (mem_tail hr₁ (fun h => hs (by linarith only [h])))
-  have hx₂ := mem_tail hr₂ (fun h => hs (by linarith only [h]))
+    (mem_tail hb hbr)
+  have hx₂ := mem_tail hc hcr
   rw [hn] at hx₂
-  have hx₂' : r + 2 * s ∈ n :=
-    (Multiset.mem_cons.mp hx₂).resolve_left (fun h => hs (by linarith only [h]))
+  have hx₂' : c ∈ n :=
+    (Multiset.mem_cons.mp hx₂).resolve_left hcb
   obtain ⟨k, hk⟩ := Multiset.exists_cons_of_mem hx₂'
   have hcard := hp.natDegree_eq_card_roots
   rw [hdeg, hm, hn, hk] at hcard
@@ -1171,7 +1171,8 @@ theorem no_split_derivatives_with_progression_roots (p : ℚ[X]) (r s : ℚ)
     (hr : p.IsRoot r) (hr₁ : p.IsRoot (r + s)) (hr₂ : p.IsRoot (r + 2 * s))
     (hs : s ≠ 0) : ¬ (p.derivative.Splits ∧ p.derivative.derivative.Splits) := by
   rintro ⟨h₁, h₂⟩
-  obtain ⟨t, hfactor⟩ := factor_at_progression_roots p r s hdeg hp hr hr₁ hr₂ hs
+  obtain ⟨t, hfactor⟩ := factor_at_three_roots p r (r+s) (r+2*s) hdeg hp hr hr₁ hr₂
+    (by intro h; apply hs; linarith) (by intro h; apply hs; linarith) (by intro h; apply hs; linarith)
   have hlc : p.leadingCoeff ≠ 0 := by
     intro h
     have hz := leadingCoeff_eq_zero.mp h
@@ -1182,6 +1183,87 @@ theorem no_split_derivatives_with_progression_roots (p : ℚ[X]) (r s : ℚ)
     rwa [← derivative_C_mul, ← hfactor]
   · apply splits_cancel_constant hlc
     rwa [← derivative_C_mul, ← derivative_C_mul, ← hfactor]
+
+end Quartic
+
+/-! ## PairSums -/
+
+namespace Quartic
+
+open Polynomial
+
+/-- Four roots in parallelogram formation cannot have both derivatives split,
+even when endpoints coincide, as long as the first side has nonzero length. -/
+theorem no_parallelogram (r s t : ℚ) (hs : s ≠ 0) :
+    ¬ ((fourRoots r (r+s) (r+t) (r+s+t)).derivative.Splits ∧
+      (fourRoots r (r+s) (r+t) (r+s+t)).derivative.derivative.Splits) := by
+  rintro ⟨h₁,h₂⟩
+  obtain ⟨h₁',h₂'⟩ := translate_derivatives_split r (r+s) (r+t) (r+s+t) h₁ h₂
+  have hshift : fourRoots 0 s t (s+t) = X * (X - C ((r+s)-r)) * (X - C ((r+t)-r)) *
+      (X - C ((r+s+t)-r)) := by simp [fourRoots, add_sub_cancel_left, add_sub_right_comm]
+  rw [← hshift] at h₁' h₂'
+  let q := t/s
+  let l : ℚ := q.den / s
+  have hl : l*s = q.den := by dsimp [l]; field_simp
+  have hq : l*t = q.num := by
+    have hz := (eq_div_iff (by exact_mod_cast q.den_nz : (q.den : ℚ) ≠ 0)).mp q.num_div_den.symm
+    dsimp [l,q] at *
+    convert hz using 1; ring
+  obtain ⟨hu,hv⟩ := scale_derivatives_split l 0 s t (s+t) h₁' h₂'
+  rw [mul_zero, mul_add, hl, hq] at hu hv
+  have h7 := (root_patterns 0 q.den q.num ((q.den : ℤ) + q.num)
+    (by simpa using hu) (by simpa using hv)).1
+  simp only [sub_zero, Int.cast_add, Int.cast_natCast] at h7
+  have table : ∀ a b : ZMod 7, triple a b (a+b) → a = 0 ∧ b = 0 := by
+    unfold triple
+    decide +kernel
+  obtain ⟨hd,hn⟩ := table _ _ h7
+  apply not_dvd_num_of_dvd_den (by decide : 1 < 7) q
+    ((ZMod.intCast_zmod_eq_zero_iff_dvd (q.den : ℤ) 7).mp (by simpa using hd))
+  exact (ZMod.intCast_zmod_eq_zero_iff_dvd q.num 7).mp hn
+
+/-- The rational roots of a split quartic with split first and second derivatives
+form a Sidon set: every sum determines its unordered pair of summands. -/
+theorem root_pair_sums_unique (p : ℚ[X]) (hdeg : p.natDegree = 4) (hp : p.Splits)
+    (h₁ : p.derivative.Splits) (h₂ : p.derivative.derivative.Splits)
+    (a b c d : ℚ) (ha : p.IsRoot a) (hb : p.IsRoot b) (hc : p.IsRoot c) (hd : p.IsRoot d)
+    (hsum : a + b = c + d) : (a = c ∧ b = d) ∨ (a = d ∧ b = c) := by
+  by_cases hac : a = c
+  · exact Or.inl ⟨hac, by linarith⟩
+  by_cases had : a = d
+  · exact Or.inr ⟨had, by linarith⟩
+  exfalso
+  by_cases hab : a = b
+  · exact no_split_derivatives_with_progression_roots p c (a-c) hdeg hp hc
+      (by simpa using ha) (by convert hd using 1; linarith) (sub_ne_zero.mpr hac) ⟨h₁,h₂⟩
+  by_cases hcd : c = d
+  · exact no_split_derivatives_with_progression_roots p a (c-a) hdeg hp ha
+      (by simpa using hc) (by convert hb using 1; linarith) (sub_ne_zero.mpr (Ne.symm hac)) ⟨h₁,h₂⟩
+  obtain ⟨t,ht⟩ := factor_at_three_roots p a c d hdeg hp ha hc hd (Ne.symm hac) (Ne.symm had) (Ne.symm hcd)
+  have hlc : p.leadingCoeff ≠ 0 := by
+    intro h
+    have hz := leadingCoeff_eq_zero.mp h
+    simp [hz] at hdeg
+  have he := hb
+  rw [IsRoot.def,ht] at he
+  simp only [fourRoots, eval_mul, eval_sub, eval_X, eval_C, mul_eq_zero] at he
+  have hbt : b = t := by
+    rcases he with hl | (((h|h)|h)|h)
+    · exact (hlc hl).elim
+    · exact (hab (by linarith)).elim
+    · exact (had (by linarith)).elim
+    · exact (hac (by linarith)).elim
+    · linarith
+  subst t
+  have hfact : fourRoots a c d b = fourRoots a (a+(c-a)) (a+(d-a)) (a+(c-a)+(d-a)) := by
+    congr 1 <;> linarith
+  apply no_parallelogram a (c-a) (d-a) (sub_ne_zero.mpr (Ne.symm hac))
+  rw [← hfact]
+  constructor
+  · apply splits_cancel_constant hlc
+    rwa [← derivative_C_mul, ← ht]
+  · apply splits_cancel_constant hlc
+    rwa [← derivative_C_mul, ← derivative_C_mul, ← ht]
 
 end Quartic
 
@@ -1288,3 +1370,5 @@ end Quartic
 #print axioms Quartic.no_three_in_progression
 #print axioms Quartic.no_split_derivatives_with_progression_roots
 #print axioms Quartic.root_midpoints_nineteen_twentyNine
+
+#print axioms Quartic.root_pair_sums_unique
